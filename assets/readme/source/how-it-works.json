@@ -1,0 +1,163 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "How cubrid-dev2-pr works",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": "how-it-works.html",
+    "repository": {
+      "url": "https://github.com/vimkim/cubrid-dev2-pr.git",
+      "provider": "github",
+      "revision": "80fa47026a9e0de85c7cef519901558308ab2b9b"
+    },
+    "legend": {
+      "entries": {
+        "frontend": { "label": "CLI & UI" },
+        "backend": { "label": "Core logic" },
+        "external": { "label": "GitHub CLI" },
+        "security": { "label": "Guard & error" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "cli", "label": "CLI & Config" },
+    { "id": "pipeline", "label": "Fetch & Review Math" },
+    { "id": "views", "label": "Output Modes" },
+    { "id": "guard", "label": "Guards & Lazy Detail", "variant": "exception" }
+  ],
+  "phases": [
+    { "id": "setup", "label": "1. Load & Check", "fromCol": 0, "toCol": 1 },
+    { "id": "compute", "label": "2. Fetch & Score", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "render", "label": "3. Render", "fromCol": 4, "toCol": 4, "variant": "dashed" }
+  ],
+  "mainPath": [
+    "cli_entry",
+    "load_cfg",
+    "gh_list",
+    "review_calc",
+    "table_out"
+  ],
+  "nodes": [
+    {
+      "id": "cli_entry",
+      "lane": "cli",
+      "col": 0,
+      "type": "frontend",
+      "label": "cubrid-dev2-pr",
+      "sublabel": "Typer flags & overrides",
+      "sources": [
+        { "path": "pyproject.toml", "line": 19, "end_line": 21 },
+        { "path": "src/cubrid_dev2_pr/cli.py", "line": 51, "end_line": 80 }
+      ]
+    },
+    {
+      "id": "load_cfg",
+      "lane": "cli",
+      "col": 1,
+      "type": "backend",
+      "label": "load_config()",
+      "sublabel": "Auto-seed TOML config",
+      "sources": [
+        { "path": "src/cubrid_dev2_pr/config.py", "line": 49, "end_line": 94 }
+      ]
+    },
+    {
+      "id": "gh_list",
+      "lane": "pipeline",
+      "col": 2,
+      "type": "external",
+      "label": "fetch_pr_list()",
+      "sublabel": "gh pr list + created:>=",
+      "sources": [
+        { "path": "src/cubrid_dev2_pr/gh.py", "line": 71, "end_line": 82 }
+      ]
+    },
+    {
+      "id": "review_calc",
+      "lane": "pipeline",
+      "col": 3,
+      "type": "backend",
+      "label": "Filter & Score",
+      "sublabel": "teammates, pool math, state",
+      "sources": [
+        { "path": "src/cubrid_dev2_pr/cli.py", "line": 99, "end_line": 106 },
+        { "path": "src/cubrid_dev2_pr/review.py", "line": 35, "end_line": 95 }
+      ]
+    },
+    {
+      "id": "table_out",
+      "lane": "views",
+      "col": 4,
+      "type": "frontend",
+      "label": "Rich Table / JSON",
+      "sublabel": "default or --json rows",
+      "sources": [
+        { "path": "src/cubrid_dev2_pr/cli.py", "line": 107, "end_line": 135 },
+        { "path": "src/cubrid_dev2_pr/render.py", "line": 48, "end_line": 87 }
+      ]
+    },
+    {
+      "id": "tui_out",
+      "lane": "views",
+      "col": 3,
+      "type": "frontend",
+      "label": "Textual TUI",
+      "sublabel": "--tui DataTable",
+      "sources": [
+        { "path": "src/cubrid_dev2_pr/tui/app.py", "line": 19, "end_line": 72 }
+      ]
+    },
+    {
+      "id": "error_exit",
+      "lane": "guard",
+      "col": 1,
+      "type": "security",
+      "label": "Config / gh Guard",
+      "sublabel": "exit 1 on bad TOML or auth",
+      "sources": [
+        { "path": "src/cubrid_dev2_pr/gh.py", "line": 27, "end_line": 40 },
+        { "path": "src/cubrid_dev2_pr/cli.py", "line": 93, "end_line": 97 }
+      ]
+    },
+    {
+      "id": "detail_fetch",
+      "lane": "guard",
+      "col": 4,
+      "type": "external",
+      "label": "Detail Body Fetch",
+      "sublabel": "lazy thread gh pr view",
+      "sources": [
+        { "path": "src/cubrid_dev2_pr/tui/detail.py", "line": 96, "end_line": 111 },
+        { "path": "src/cubrid_dev2_pr/gh.py", "line": 85, "end_line": 89 }
+      ]
+    }
+  ],
+  "edges": [
+    { "id": "cli-to-cfg", "from": "cli_entry", "to": "load_cfg", "label": "flags", "variant": "emphasis" },
+    { "id": "cfg-to-gh", "from": "load_cfg", "to": "gh_list", "label": "repo, limit, cutoff", "variant": "emphasis" },
+    { "id": "cfg-to-err", "from": "load_cfg", "to": "error_exit", "label": "bad TOML / no gh", "variant": "security", "role": "error" },
+    { "id": "gh-to-score", "from": "gh_list", "to": "review_calc", "label": "PullRequest[]", "variant": "emphasis" },
+    { "id": "score-to-table", "from": "review_calc", "to": "table_out", "label": "table / --json", "variant": "emphasis" },
+    { "id": "score-to-tui", "from": "review_calc", "to": "tui_out", "label": "--tui", "variant": "dashed", "role": "branch" },
+    { "id": "tui-to-detail", "from": "tui_out", "to": "detail_fetch", "label": "Enter row", "variant": "dashed", "role": "branch" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Server-side windowing",
+      "items": [
+        "since_months becomes created:>=YYYY-MM-DD sort:created-desc before --limit truncates.",
+        "Team review requests are excluded from REQUESTED; only direct User requests match."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Mode & auth guards",
+      "items": [
+        "--json and --tui are mutually exclusive; --requested-only works with all three modes.",
+        "Authentication stays inside gh CLI; missing or unauthenticated gh exits with code 1."
+      ]
+    }
+  ]
+}

@@ -1,28 +1,34 @@
-# cubrid-dev2-pr
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/readme/hero-light.svg">
+    <img src="./assets/readme/hero-light.svg" width="100%" alt="cubrid-dev2-pr: Track dev2 teammate PRs via CLI, JSON, and TUI">
+  </picture>
+</p>
 
-A CLI/TUI for tracking open pull requests in `CUBRID/cubrid` from the dev2
-teammate set — with approval progress, direct review-request state, your own
-review state, opened date, and a drill-down detail view.
+<p align="center"><strong>English</strong> · <a href="./README.ko.md">한국어</a></p>
 
-It uses the GitHub CLI (`gh`) as its data source, so authentication and host
-config stay outside this tool.
+`cubrid-dev2-pr` tracks open pull requests in `CUBRID/cubrid` from the dev2 teammate set, showing approval progress, direct review-request state, your own latest review state, opened date, and a drill-down detail view. It delegates GitHub queries and authentication to the GitHub CLI (`gh`).
 
-![cubrid-dev2-pr listing open CUBRID teammate PRs as a color-coded table, with approval ratios and per-reviewer state](docs/images/screenshot.svg)
+On a fresh machine (Rocky 8, RHEL, Ubuntu, or macOS), see [docs/INSTALL.md](docs/INSTALL.md). An extended Korean usage guide lives at [docs/USAGE.ko.md](docs/USAGE.ko.md).
 
-## Requirements
+## How it works
 
-- [`uv`](https://docs.astral.sh/uv/) (installs the tool, deps, and Python)
-- [`gh`](https://cli.github.com/) installed and authenticated (`gh auth status`)
-- Python 3.11+ — **auto-provided by uv**; no system install required
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/how-it-works-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/readme/how-it-works-light.svg">
+    <img src="./assets/readme/how-it-works-light.svg" width="100%" alt="Workflow diagram of cubrid-dev2-pr loading TOML config, calling gh pr list, scoring approvals, and rendering table, JSON, or Textual TUI">
+  </picture>
+</p>
 
-> **Fresh machine (Rocky 8 / RHEL / Ubuntu / macOS)?** Follow
-> [docs/INSTALL.md](docs/INSTALL.md) — a step-by-step guide (human- and
-> AI-agent-friendly) that installs uv, gh, and the tool from scratch.
-> Korean usage guide: [docs/USAGE.ko.md](docs/USAGE.ko.md).
+`cubrid-dev2-pr` loads `~/.config/cubrid-dev2-pr/config.toml` (auto-seeding it on first run), applies CLI flag overrides, and checks that `gh` is installed and authenticated (exiting with code `1` on bad TOML or auth failure). It fetches open PRs with `gh pr list` using server-side `created:>=` and `--limit` filters, filters to configured teammates and optional draft or `--requested-only` criteria, and calculates latest-review pool counts. Results render as a Rich table, a `--json` array, or an interactive Textual TUI that fetches each PR body lazily on Enter.
 
-## Install
+## Quickstart
 
-```bash
+Requires [`uv`](https://docs.astral.sh/uv/) (which provides Python 3.11+ automatically) and [`gh`](https://cli.github.com/) authenticated via `gh auth status`.
+
+```sh
 # from a local clone
 uv tool install .
 
@@ -30,9 +36,13 @@ uv tool install .
 uv tool install git+https://github.com/vimkim/cubrid-dev2-pr.git
 ```
 
-## Usage
+## Preview
 
-```bash
+![cubrid-dev2-pr listing open CUBRID teammate PRs as a color-coded table, with approval ratios and per-reviewer state](./docs/images/screenshot.svg)
+
+## Usage and configuration
+
+```sh
 cubrid-dev2-pr                      # open teammate PRs as a colored table
 cubrid-dev2-pr --drafts             # include draft PRs
 cubrid-dev2-pr --repo CUBRID/cubrid
@@ -46,48 +56,19 @@ cubrid-dev2-pr --json --requested-only
 cubrid-dev2-pr --tui                # interactive Textual UI
 ```
 
-`--requested-only` composes with the table, TUI, and JSON modes. `--json`
-emits an array with PR identity and display fields, approval counts, direct
-request state, and the configured reviewer's current review state. JSON and
-TUI modes are mutually exclusive.
+`--requested-only` composes with table, TUI, and JSON modes. `--json` emits an array containing PR identity and display fields, approval counts, direct request state, and the configured reviewer's latest review state. `--json` and `--tui` are mutually exclusive.
 
-In the **TUI**: ↑/↓ move the row cursor, Enter opens the PR detail (with the
-body rendered as markdown, fetched on demand), Esc returns to the list, `q` or
-Ctrl-C quits.
+In the TUI: Up/Down move the row cursor, Enter opens the PR detail view (fetching and rendering the Markdown body on demand), Esc returns to the list, and `q` or Ctrl-C quits.
 
-## Approval semantics
+### Approval semantics
 
-The **APPROVALS** column shows `approved / pool` using GitHub-style review-pool
-math:
+- **APPROVALS** (`approved / pool`): only each reviewer's latest review counts. The numerator counts distinct reviewers whose latest state is `APPROVED`; the denominator is the deduplicated union of latest-review authors and outstanding requested reviewers (bots and non-teammates included). For example, 3 approvers plus 6 other reviewers or requested reviewers yields `3/9`. A reviewer who approved and later requested changes is not counted as approved.
+- **MY REVIEW**: shows the configured reviewer's latest state as `APPROVED`, `CHANGES_REQUESTED`, `commented only`, `not reviewed`, or `self-authored`. Change the tracked login with `--reviewer` or `reviewer` in config.
+- **REQUESTED**: shows `yes` only when the PR has an outstanding direct user review request for the configured reviewer. Team requests do not count.
 
-- Only each reviewer's **latest** review counts (a re-review supersedes earlier
-  ones).
-- **Numerator** = distinct reviewers whose latest review is `APPROVED`.
-- **Denominator (pool)** = the deduplicated union of everyone who has left a
-  latest review **and** anyone with an outstanding review request.
-- Bots and non-teammates are included in both numerator and denominator.
+### Configuration
 
-Examples:
-
-- 3 approvers + 6 other reviewers/requested reviewers → `3/9`.
-- A reviewer who approved and **later** requested changes is *not* counted as
-  approved (latest state wins).
-
-The **MY REVIEW** column shows your own latest review state per PR — `APPROVED`,
-`CHANGES_REQUESTED`, `commented only`, `not reviewed`, or `self-authored` (your
-own PR). Choose whose review this tracks with `--reviewer` or the `reviewer`
-config key.
-
-The **REQUESTED** column shows `yes` when the PR has an outstanding direct user
-review request for the configured reviewer. Team requests are not counted as
-requested to you specifically.
-
-## Configuration
-
-A TOML config is auto-created on first run at
-`~/.config/cubrid-dev2-pr/config.toml` (honoring `$XDG_CONFIG_HOME`), seeded with
-the dev2 teammate logins. It sets the teammate list plus default `reviewer`,
-`repo`, `limit`, and `since_months`; CLI flags override these.
+First run creates `~/.config/cubrid-dev2-pr/config.toml` (honoring `$XDG_CONFIG_HOME`), seeded with the dev2 teammate logins. CLI flags override these defaults:
 
 ```toml
 teammates    = ["hgryoo", "hornetmj", "hyahong", "vimkim", "..."]
@@ -97,20 +78,20 @@ limit        = 300            # max PRs fetched by `gh pr list`
 since_months = 3             # only PRs opened in the last N months; 0 = no bound
 ```
 
-`limit` and `since_months` are applied **server-side** by `gh` (via `--limit`
-and the search qualifier `created:>=<cutoff>`), so the time window narrows the
-result set before `limit` truncates it — newest PRs are kept first.
+`limit` and `since_months` run server-side through `gh` (`--limit` and `created:>=<cutoff> sort:created-desc`), so the date window narrows the set before `--limit` truncates it and keeps the newest PRs first.
 
-## Development
+## Development and license
 
-```bash
+```sh
 uv sync          # create .venv, install runtime + dev deps
 just check       # lint + format check + mypy (strict) + pytest
 just run         # run the CLI from the local venv
-just --list      # all recipes
+just --choose    # pick a recipe interactively
+just --list      # list all recipes
 ```
 
-Without `just`, the equivalents are `uv run ruff check`, `uv run ruff format`,
-`uv run mypy`, `uv run pytest`, and `uv run cubrid-dev2-pr`.
+Without `just`, run `uv run ruff check`, `uv run ruff format`, `uv run mypy`, `uv run pytest`, and `uv run cubrid-dev2-pr`. Regenerate the Rich terminal capture with `just screenshot` (or `just screenshot 12` to cap rows). See [PLAN.md](PLAN.md) for the design notes.
 
-See [PLAN.md](PLAN.md) for the full design and milestone breakdown.
+Diagram source lives in `assets/readme/source/how-it-works.json`; regenerate the theme-aware SVGs with Archify (`finalize` + `export-svg.mjs`).
+
+`pyproject.toml` declares the MIT license; there is no standalone `LICENSE` file in this repository.

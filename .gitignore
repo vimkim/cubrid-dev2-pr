@@ -11,3 +11,6 @@ dist/
 .mypy_cache/
 .pytest_cache/
 .ropeproject/
+assets/readme/source/*.finalize*.json
+assets/readme/source/*.delivery.json
+.archify/
